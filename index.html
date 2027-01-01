@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><title>AgentBench Studio</title>
+<style>body{background:#edf3f5;color:#18354b;font:16px/1.7 system-ui;margin:5% auto;width:min(94%,980px)}section,article{background:white;padding:22px;border-radius:16px;margin:14px 0}main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}b{color:#007969}strong{display:block;font-size:32px}button,input,select{padding:12px;border:1px solid #ccd6da;border-radius:9px;margin:4px;font:inherit}button{background:#13405b;color:white;cursor:pointer}button:disabled{opacity:.45}summary{cursor:pointer;padding:10px}pre{white-space:pre-wrap}</style>
+<b>AGENTBENCH STUDIO　 /　 AMAOS</b><h1>技术文档评测台</h1>
+<section>DeepSeek Flash　·　合成采购规格书　·　按题型预设路由<p>
+<input id=k type=password autocomplete=off placeholder="输入 DeepSeek API Key"><select id=size><option value=1>试跑 1 题 · 5 次调用</option><option value=3>小样 3 题 · 18 次调用</option><option value=30>全量 30 题 · 180 次调用</option></select>
+<button id=go>开始付费评测</button><button id=halt disabled>停止</button><p id=msg>只发送合成题目和前序结果。密钥仅用于本次运行。刷新会清空记录。</p>
+<progress id=bar value=0 style="width:100%"></progress></section>
+<main id=cards></main>
+<section><button id=save disabled>导出 JSON</button>　逐题查看依据与错误　·　准确率按最终答案精确匹配<div id=log></div></section>
+<script>
+const $=id=>document.getElementById(id),names=['直接回答','固定三阶段','自适应调度'];let rows=[],stopped=false;
+function draw(){
+$('cards').innerHTML=names.map((name,m)=>{let a=rows.filter(r=>r.mode===m),n=a.length;return '<article><b>'+name+'</b><strong>'+(n?Math.round(100*a.filter(r=>!r.issue).length/n)+'%':'—')+'</strong>'+n+' 题 · '+a.reduce((s,r)=>s+r.tokens,0)+' tokens<br>平均耗时 '+(n?(a.reduce((s,r)=>s+r.seconds,0)/n).toFixed(2)+' s':'—')+'</article>'}).join('');
+$('save').disabled=!rows.length;$('bar').value=rows.length}
+draw();
+$('halt').onclick=()=>stopped=true;
+$('go').onclick=async()=>{
+let key=document.getElementById('k').value.trim();if(!key)return alert('请输入密钥');if(!key)return $('msg').textContent='请在本页输入密钥，无需发到聊天。';
+if(rows.length&&!confirm('重新运行会清空当前结果，是否继续？'))return;
+rows=[];stopped=false;$('log').replaceChildren();$('go').disabled=true;$('halt').disabled=false;
+let n=+$('size').value;$('bar').max=n*3;draw();
+try{for(let i=0;i<n;i++)for(let mode=0;mode<3;mode++){
+if(stopped)return $('msg').textContent='已停止，已有记录可导出。';
+$('msg').textContent='第 '+(i+1)+' 题 · '+names[mode];
+let r=await(await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,i,mode})})).json();
+if(r.error)return $('msg').textContent=r.error;
+rows.push(r);draw();let d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('pre');
+s.textContent='#'+r.id+'　'+names[mode]+'　'+(r.issue||'通过');p.textContent=r.question+'\n参考答案 '+r.truth+'\n'+JSON.stringify(r.trace,null,2);d.append(s,p);$('log').prepend(d)}
+$('msg').textContent='评测完成，请导出记录。'}catch{$('msg').textContent='本地服务连接失败'}finally{$('go').disabled=false;$('halt').disabled=true;$('k').value=''}}
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)]));a.download='agentbench.json';a.click()}
+</script>
+
+
